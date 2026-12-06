@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { CheckCircle2, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/contexts/I18nContext";
 import { AdminPageHeader, ConfirmDialog, StatusBadge } from "@/components/admin/AdminUI";
 import { getAdminToken, getUserRole, type UserRole } from "@/lib/adminAuth";
+
+type LangTab = "en" | "ps" | "fa";
 
 interface D1Article {
   id: number;
@@ -11,11 +13,16 @@ interface D1Article {
   category: string;
   subcategory: string | null;
   status: string;
+  breaking?: boolean | number;
   author_name: string;
   author_avatar?: string | null;
   author_location?: string | null;
   author_bio?: string | null;
+  bio_en?: string | null;
+  bio_ps?: string | null;
+  bio_fa?: string | null;
   cover_image: string | null;
+  video_url?: string | null;
   views: number;
   title_en: string;
   summary_en: string;
@@ -35,20 +42,37 @@ const EMPTY_FORM = {
   title_en: "",
   summary_en: "",
   content_en: "",
+  bio_en: "",
   title_ps: "",
   summary_ps: "",
   content_ps: "",
+  bio_ps: "",
+  title_fa: "",
+  summary_fa: "",
+  content_fa: "",
+  bio_fa: "",
   category: "world",
   status: "published",
+  breaking: false,
   author_name: "Buddha Newsroom",
   author_location: "",
   author_avatar: "",
   author_bio: "",
   cover_image: "",
+  video_url: "",
 };
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("د فایل لوستلو کې ستونزه راغله."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Articles() {
-  const { formatDate } = useI18n();
+  const { formatDate, locale } = useI18n();
   const [role, setRole] = useState<UserRole>(() => getUserRole() || "owner");
   const isReporter = role === "reporter";
 
@@ -63,6 +87,7 @@ export default function Articles() {
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingArticle, setEditingArticle] = useState<D1Article | null>(null);
+  const [activeLang, setActiveLang] = useState<LangTab>("en");
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
@@ -71,6 +96,12 @@ export default function Articles() {
     window.addEventListener("buddhanews-admin-auth", syncRole);
     return () => window.removeEventListener("buddhanews-admin-auth", syncRole);
   }, []);
+
+  useEffect(() => {
+    if (locale === "ps" || locale === "fa" || locale === "en") {
+      setActiveLang(locale);
+    }
+  }, [locale]);
 
   const loadArticles = useCallback(async () => {
     setLoading(true);
@@ -100,11 +131,12 @@ export default function Articles() {
   }, [status, search]);
 
   useEffect(() => {
-    loadArticles();
+    void loadArticles();
   }, [loadArticles]);
 
   function openCreateModal() {
     setEditingArticle(null);
+    setActiveLang(locale === "ps" || locale === "fa" ? locale : "en");
     setForm({
       ...EMPTY_FORM,
       status: isReporter ? "pending_approval" : "published",
@@ -118,22 +150,52 @@ export default function Articles() {
       return;
     }
     setEditingArticle(article);
+    setActiveLang(locale === "ps" || locale === "fa" ? locale : "en");
     setForm({
       title_en: article.title_en || "",
       summary_en: article.summary_en || "",
       content_en: article.content_en || "",
+      bio_en: article.bio_en || article.author_bio || "",
       title_ps: article.title_ps || "",
       summary_ps: article.summary_ps || "",
       content_ps: article.content_ps || "",
+      bio_ps: article.bio_ps || "",
+      title_fa: article.title_fa || "",
+      summary_fa: article.summary_fa || "",
+      content_fa: article.content_fa || "",
+      bio_fa: article.bio_fa || "",
       category: article.category || "world",
       status: article.status || "published",
+      breaking: Boolean(article.breaking),
       author_name: article.author_name || "Buddha Newsroom",
       author_location: article.author_location || "",
       author_avatar: article.author_avatar || "",
       author_bio: article.author_bio || "",
       cover_image: article.cover_image || "",
+      video_url: article.video_url || "",
     });
     setEditorOpen(true);
+  }
+
+  async function handleFileSelect(
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "author_avatar" | "cover_image" | "video_url",
+    maxBytes: number
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > maxBytes) {
+      toast.error("د فایل اندازه له ټاکلي حد څخه زیاته ده.");
+      e.target.value = "";
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setForm(prev => ({ ...prev, [field]: dataUrl }));
+      toast.success("فایل انتخاب او د بدلولو/اپلوډ لپاره چمتو شو.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "فایل ونه لوستل شو.");
+    }
   }
 
   async function handleApprovePublish(article: D1Article) {
@@ -170,12 +232,25 @@ export default function Articles() {
       return;
     }
 
-    const titleEn = form.title_en.trim() || form.title_ps.trim();
-    const contentEn = form.content_en.trim() || form.content_ps.trim();
+    const titleEn = form.title_en.trim() || form.title_ps.trim() || form.title_fa.trim();
+    const contentEn = form.content_en.trim() || form.content_ps.trim() || form.content_fa.trim();
     if (!titleEn || !contentEn) {
       toast.error("سرلیک او متن حتمي دي.");
       return;
     }
+
+    const activeBio =
+      (activeLang === "ps"
+        ? form.bio_ps
+        : activeLang === "fa"
+          ? form.bio_fa
+          : form.bio_en
+      ).trim() ||
+      form.author_bio.trim() ||
+      form.bio_en.trim() ||
+      form.bio_ps.trim() ||
+      form.bio_fa.trim() ||
+      null;
 
     setSaving(true);
     try {
@@ -183,16 +258,24 @@ export default function Articles() {
         ...form,
         status: isReporter ? "pending_approval" : form.status,
         title_en: titleEn,
-        summary_en: form.summary_en.trim() || form.summary_ps.trim() || titleEn,
+        summary_en:
+          form.summary_en.trim() || form.summary_ps.trim() || form.summary_fa.trim() || titleEn,
         content_en: contentEn,
+        bio_en: form.bio_en.trim() || null,
         title_ps: form.title_ps.trim() || null,
         summary_ps: form.summary_ps.trim() || null,
         content_ps: form.content_ps.trim() || null,
+        bio_ps: form.bio_ps.trim() || null,
+        title_fa: form.title_fa.trim() || null,
+        summary_fa: form.summary_fa.trim() || null,
+        content_fa: form.content_fa.trim() || null,
+        bio_fa: form.bio_fa.trim() || null,
         author_name: form.author_name.trim() || "Buddha Newsroom",
         author_location: form.author_location.trim() || null,
         author_avatar: form.author_avatar.trim() || null,
-        author_bio: form.author_bio.trim() || null,
+        author_bio: activeBio,
         cover_image: form.cover_image.trim() || "/og-fallback.svg",
+        video_url: form.video_url.trim() || null,
       };
 
       const isEdit = Boolean(editingArticle);
@@ -266,7 +349,7 @@ export default function Articles() {
         title={isReporter ? "Submit Report (Reporter)" : "Stories & Approvals (D1)"}
         description={
           isReporter
-            ? "Submit your report, area, and image. Chief Editor or Owner will review and approve before publishing."
+            ? "Submit your report, area, photo/video, and biography. Chief Editor or Owner will review and approve before publishing."
             : role === "chief_editor"
               ? "Chief Editor: write, edit, approve/publish reports, or delete stories."
               : "Owner: full control over stories, approvals, and newsroom workflow."
@@ -275,37 +358,43 @@ export default function Articles() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex min-h-10 items-center gap-2 rounded-md bg-ink px-4 py-2 text-xs font-extrabold text-paper hover:bg-brand hover:text-ink"
+            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3.5 py-2 text-xs font-extrabold text-paper hover:bg-brand hover:text-ink"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {isReporter ? "Submit report" : "Add story"}
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {isReporter ? "Submit New Report" : "+ Add story"}
           </button>
         }
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(["all", "pending_approval", "draft", "published", "archived"] as StatusFilter[]).map(
-            tab => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setStatus(tab)}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold capitalize transition-colors ${
-                  status === tab
-                    ? "bg-ink text-paper"
-                    : "border border-line bg-card text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab.replace("_", " ")}
-              </button>
-            )
-          )}
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ["all", "All"],
+              ["pending_approval", "Pending"],
+              ["published", "Published"],
+              ["draft", "Drafts"],
+              ["archived", "Archived"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatus(key)}
+              className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                status === key
+                  ? "bg-ink text-paper"
+                  : "border border-line bg-card text-foreground hover:bg-muted"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-64">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <input
@@ -313,100 +402,101 @@ export default function Articles() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Search stories..."
-            className="h-10 w-full rounded-md border border-line bg-card pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none"
+            className="h-9 w-full rounded-md border border-line bg-card pl-8 pr-3 text-xs text-foreground"
           />
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs font-semibold text-destructive">
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-xs font-semibold text-red-800">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-line bg-card">
+      <div className="overflow-x-auto rounded-xl border border-line bg-card">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-line bg-muted/40 text-[0.68rem] font-extrabold uppercase tracking-wider text-muted-foreground">
+          <thead className="border-b border-line bg-muted/50 text-[0.68rem] font-extrabold uppercase tracking-wider text-muted-foreground">
             <tr>
               <th className="px-4 py-3">Story</th>
-              <th className="px-4 py-3">Reporter & Area</th>
-              <th className="px-4 py-3">Section</th>
+              <th className="px-4 py-3">Category</th>
+              <th className="px-4 py-3">Reporter</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Updated</th>
-              {!isReporter && <th className="px-4 py-3 text-right">Actions</th>}
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {loading ? (
               <tr>
-                <td colSpan={isReporter ? 5 : 6} className="px-4 py-8 text-center text-muted-foreground">
-                  Loading stories from D1...
+                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  Loading stories...
                 </td>
               </tr>
             ) : articles.length === 0 ? (
               <tr>
-                <td colSpan={isReporter ? 5 : 6} className="px-4 py-8 text-center text-muted-foreground">
-                  No stories found in D1 yet.
+                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  No stories found.
                 </td>
               </tr>
             ) : (
               articles.map(article => (
-                <tr key={article.id} className="hover:bg-muted/20">
+                <tr key={article.id} className="hover:bg-muted/30">
                   <td className="px-4 py-3 font-semibold text-foreground">
-                    <div>{article.title_en || article.title_ps || "Untitled"}</div>
+                    <div className="line-clamp-1">{article.title_en || article.title_ps || article.title_fa}</div>
                     {article.title_ps && (
-                      <div dir="rtl" className="mt-0.5 text-[0.72rem] text-muted-foreground">
+                      <div dir="rtl" className="line-clamp-1 text-[0.7rem] text-muted-foreground">
                         {article.title_ps}
                       </div>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    <div className="font-semibold text-foreground">{article.author_name}</div>
-                    {article.author_location && (
-                      <div className="text-[0.68rem] text-muted-foreground">{article.author_location}</div>
+                    {article.title_fa && (
+                      <div dir="rtl" className="line-clamp-1 text-[0.7rem] text-muted-foreground">
+                        {article.title_fa}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3 capitalize text-muted-foreground">{article.category}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{article.author_name}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={article.status} />
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {formatDate(article.updated_at)}
                   </td>
-                  {!isReporter && (
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {article.status !== "published" && (
-                          <button
-                            type="button"
-                            onClick={() => handleApprovePublish(article)}
-                            title="Approve & Publish"
-                            aria-label="Approve and publish story"
-                            className="inline-flex h-8 items-center gap-1 rounded border border-teal/40 bg-teal/10 px-2 text-[0.68rem] font-bold text-teal hover:bg-teal hover:text-white"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Approve
-                          </button>
-                        )}
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      {!isReporter && article.status !== "published" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleApprovePublish(article)}
+                          title="Approve & Publish"
+                          className="inline-flex items-center gap-1 rounded border border-emerald-600/30 bg-emerald-600/10 px-2 py-1 text-[0.7rem] font-bold text-emerald-700 hover:bg-emerald-600/20"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Publish
+                        </button>
+                      )}
+                      {!isReporter && (
                         <button
                           type="button"
                           onClick={() => openEditModal(article)}
-                          aria-label="Edit story"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-line bg-background text-foreground hover:border-brand hover:text-brand"
+                          title="Edit"
+                          className="rounded border border-line bg-background p-1.5 text-foreground hover:bg-muted"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
+                      )}
+                      {!isReporter && (
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(article)}
-                          aria-label="Delete story"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-line bg-background text-destructive hover:border-destructive hover:bg-destructive/10"
+                          title="Delete"
+                          className="rounded border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
-                      </div>
-                    </td>
-                  )}
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -435,6 +525,44 @@ export default function Articles() {
             </div>
 
             <form onSubmit={handleSave} className="mt-4 space-y-4 text-xs">
+              {/* د ژبو د انتخاب درې جلا ټبونه */}
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-muted/40 p-2">
+                <span className="px-1 font-bold text-muted-foreground">ژبه غوره کړئ:</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveLang("en")}
+                  className={`rounded-md px-3 py-1.5 font-bold transition ${
+                    activeLang === "en"
+                      ? "bg-ink text-paper"
+                      : "bg-background text-foreground hover:bg-muted"
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveLang("ps")}
+                  className={`rounded-md px-3 py-1.5 font-bold transition ${
+                    activeLang === "ps"
+                      ? "bg-ink text-paper"
+                      : "bg-background text-foreground hover:bg-muted"
+                  }`}
+                >
+                  پښتو
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveLang("fa")}
+                  className={`rounded-md px-3 py-1.5 font-bold transition ${
+                    activeLang === "fa"
+                      ? "bg-ink text-paper"
+                      : "bg-background text-foreground hover:bg-muted"
+                  }`}
+                >
+                  دري
+                </button>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block font-bold text-foreground">Category</label>
@@ -500,98 +628,231 @@ export default function Articles() {
                   />
                 </div>
 
+                {/* د خبریال عکس اپلوډ او بدلول */}
                 <div>
-                  <label className="mb-1 block font-bold text-foreground">Reporter Short Photo URL</label>
-                  <input
-                    type="text"
-                    value={form.author_avatar}
-                    onChange={e => setForm({ ...form, author_avatar: e.target.value })}
-                    placeholder="https://... or /..."
-                    className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
-                  />
+                  <label className="mb-1 block font-bold text-foreground">
+                    Reporter Photo (Upload or Replace)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={form.author_avatar}
+                      onChange={e => setForm({ ...form, author_avatar: e.target.value })}
+                      placeholder="https://... or upload photo"
+                      className="h-10 flex-1 rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                    <label className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-md border border-line bg-muted px-3 font-bold text-foreground hover:bg-muted/80">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{form.author_avatar ? "Replace" : "Upload"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={e => void handleFileSelect(e, "author_avatar", 5 * 1024 * 1024)}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 
+              {/* د راپور/ساحې پوښ عکس او ویډیو اپلوډ/بدلول */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-bold text-foreground">Report / Area Cover Image URL</label>
-                  <input
-                    type="text"
-                    value={form.cover_image}
-                    onChange={e => setForm({ ...form, cover_image: e.target.value })}
-                    placeholder="https://... or /og-fallback.svg"
-                    className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
-                  />
+                  <label className="mb-1 block font-bold text-foreground">
+                    Report / Area Cover Image (Upload or Replace)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={form.cover_image}
+                      onChange={e => setForm({ ...form, cover_image: e.target.value })}
+                      placeholder="https://... or upload image"
+                      className="h-10 flex-1 rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                    <label className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-md border border-line bg-muted px-3 font-bold text-foreground hover:bg-muted/80">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{form.cover_image ? "Replace" : "Upload"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={e => void handleFileSelect(e, "cover_image", 5 * 1024 * 1024)}
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-bold text-foreground">Reporter Biography</label>
-                  <input
-                    type="text"
-                    value={form.author_bio}
-                    onChange={e => setForm({ ...form, author_bio: e.target.value })}
-                    placeholder="Who is this reporter and what do they cover?"
-                    className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
-                  />
+                  <label className="mb-1 block font-bold text-foreground">
+                    Report Video (Upload or Replace)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={form.video_url}
+                      onChange={e => setForm({ ...form, video_url: e.target.value })}
+                      placeholder="Video URL or upload video"
+                      className="h-10 flex-1 rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                    <label className="inline-flex h-10 cursor-pointer items-center gap-1 rounded-md border border-line bg-muted px-3 font-bold text-foreground hover:bg-muted/80">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{form.video_url ? "Replace" : "Upload"}</span>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm"
+                        className="hidden"
+                        onChange={e => void handleFileSelect(e, "video_url", 25 * 1024 * 1024)}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block font-bold text-foreground">Title (English)</label>
-                <input
-                  type="text"
-                  value={form.title_en}
-                  onChange={e => setForm({ ...form, title_en: e.target.value })}
-                  placeholder="Headline in English..."
-                  className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
-                />
-              </div>
+              {/* د غوره شوې ژبې مطابق بیوګرافي او متن */}
+              {activeLang === "en" && (
+                <div className="space-y-3 rounded-lg border border-line p-3">
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">
+                      Reporter Biography (English)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={form.bio_en}
+                      onChange={e => setForm({ ...form, bio_en: e.target.value, author_bio: e.target.value })}
+                      placeholder="Who is this reporter and what do they cover? (English)"
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">Title (English)</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={form.title_en}
+                      onChange={e => setForm({ ...form, title_en: e.target.value })}
+                      placeholder="Headline in English..."
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">Summary (English)</label>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={form.summary_en}
+                      onChange={e => setForm({ ...form, summary_en: e.target.value })}
+                      placeholder="Short summary..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">Content (English)</label>
+                    <textarea
+                      rows={5}
+                      dir="ltr"
+                      value={form.content_en}
+                      onChange={e => setForm({ ...form, content_en: e.target.value })}
+                      placeholder="Full report body..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                </div>
+              )}
 
-              <div>
-                <label className="mb-1 block font-bold text-foreground">Summary (English)</label>
-                <textarea
-                  rows={2}
-                  value={form.summary_en}
-                  onChange={e => setForm({ ...form, summary_en: e.target.value })}
-                  placeholder="Short summary..."
-                  className="w-full rounded-md border border-line bg-background p-3 text-foreground"
-                />
-              </div>
+              {activeLang === "ps" && (
+                <div dir="rtl" className="space-y-3 rounded-lg border border-line p-3">
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">
+                      د خبریال بیوګرافي (پښتو)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.bio_ps}
+                      onChange={e => setForm({ ...form, bio_ps: e.target.value, author_bio: e.target.value })}
+                      placeholder="خبریال څوک دی او کومې برخې پوښي؟ (پښتو)"
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">سرلیک (پښتو)</label>
+                    <input
+                      type="text"
+                      value={form.title_ps}
+                      onChange={e => setForm({ ...form, title_ps: e.target.value })}
+                      placeholder="پښتو سرلیک..."
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">لنډیز (پښتو)</label>
+                    <textarea
+                      rows={2}
+                      value={form.summary_ps}
+                      onChange={e => setForm({ ...form, summary_ps: e.target.value })}
+                      placeholder="د راپور پښتو لنډیز..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">متن (پښتو)</label>
+                    <textarea
+                      rows={5}
+                      value={form.content_ps}
+                      onChange={e => setForm({ ...form, content_ps: e.target.value })}
+                      placeholder="د راپور پښتو متن..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                </div>
+              )}
 
-              <div>
-                <label className="mb-1 block font-bold text-foreground">Content (English)</label>
-                <textarea
-                  rows={5}
-                  value={form.content_en}
-                  onChange={e => setForm({ ...form, content_en: e.target.value })}
-                  placeholder="Full report body (you can also include ![caption](image-url))..."
-                  className="w-full rounded-md border border-line bg-background p-3 text-foreground"
-                />
-              </div>
-
-              <div className="border-t border-line pt-3">
-                <label className="mb-1 block font-bold text-foreground">سرلیک (پښتو - اختیاري)</label>
-                <input
-                  type="text"
-                  dir="rtl"
-                  value={form.title_ps}
-                  onChange={e => setForm({ ...form, title_ps: e.target.value })}
-                  placeholder="پښتو سرلیک..."
-                  className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-foreground">متن (پښتو - اختیاري)</label>
-                <textarea
-                  rows={4}
-                  dir="rtl"
-                  value={form.content_ps}
-                  onChange={e => setForm({ ...form, content_ps: e.target.value })}
-                  placeholder="د راپور پښتو متن..."
-                  className="w-full rounded-md border border-line bg-background p-3 text-foreground"
-                />
-              </div>
+              {activeLang === "fa" && (
+                <div dir="rtl" className="space-y-3 rounded-lg border border-line p-3">
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">
+                      بیوگرافی خبرنگار (دري)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.bio_fa}
+                      onChange={e => setForm({ ...form, bio_fa: e.target.value, author_bio: e.target.value })}
+                      placeholder="خبرنگار کیست و چه بخش‌هایی را پوشش می‌دهد؟ (دري)"
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">عنوان (دري)</label>
+                    <input
+                      type="text"
+                      value={form.title_fa}
+                      onChange={e => setForm({ ...form, title_fa: e.target.value })}
+                      placeholder="عنوان دري..."
+                      className="h-10 w-full rounded-md border border-line bg-background px-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">خلاصه (دري)</label>
+                    <textarea
+                      rows={2}
+                      value={form.summary_fa}
+                      onChange={e => setForm({ ...form, summary_fa: e.target.value })}
+                      placeholder="خلاصه گزارش به دري..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-foreground">متن گزارش (دري)</label>
+                    <textarea
+                      rows={5}
+                      value={form.content_fa}
+                      onChange={e => setForm({ ...form, content_fa: e.target.value })}
+                      placeholder="متن کامل گزارش به دري..."
+                      className="w-full rounded-md border border-line bg-background p-3 text-foreground"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
                 <button
@@ -628,7 +889,7 @@ export default function Articles() {
         title="Delete story from D1?"
         description={
           deleteTarget
-            ? `Are you sure you want to permanently delete "${deleteTarget.title_en || deleteTarget.title_ps || "this story"}"?`
+            ? `Are you sure you want to permanently delete "${deleteTarget.title_en || deleteTarget.title_ps || deleteTarget.title_fa || "this story"}"?`
             : ""
         }
         confirmLabel={deleting ? "Deleting..." : "Delete"}
