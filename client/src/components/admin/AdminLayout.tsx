@@ -7,6 +7,7 @@ LogOut,
 Menu,
 Plus,
 X,
+  Flame
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { usePageMeta } from "@/hooks/usePageMeta";
@@ -24,6 +25,7 @@ icon: typeof FileText;
 const NAV: NavItem[] = [
 { href: "/admin/articles", label: "Stories", icon: FileText },
 { href: "/admin/articles/new", label: "New story", icon: Plus },
+  { href: "/admin/breaking", label: "Breaking news", icon: Flame },
 ];
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -48,7 +50,7 @@ noindex: true,
 });
 
 if (!authenticated) {
-return <AdminLogin />;
+return <AdminLogin onSuccess={() => setAuthenticated(true)} />;
 }
 
 function handleLogout() {

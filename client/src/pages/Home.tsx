@@ -27,7 +27,7 @@ function CategoryBand({
 }) {
   const { locale, t } = useI18n();
   const category = getCategory(categoryKey);
-  const list = articles.filter(article => article.category === categoryKey).slice(0, 4);
+  const list = (Array.isArray(articles) ? articles : []).filter(article => article && article.category === categoryKey).slice(0, 4);
   if (!category || list.length === 0) return null;
   const [first, ...rest] = list;
   if (!first) return null;
@@ -57,7 +57,7 @@ function CategoryBand({
 
 function VideoStrip({ articles }: { articles: ArticleDTO[] }) {
   const { locale, t } = useI18n();
-  const videos = articles.filter(article => article.category === "videos").slice(0, 3);
+  const videos = (Array.isArray(articles) ? articles : []).filter(Boolean).filter(article => article.category === "videos").slice(0, 3);
   if (videos.length === 0) return null;
   return (
     <section className="border-t border-line py-12">
@@ -72,7 +72,7 @@ function VideoStrip({ articles }: { articles: ArticleDTO[] }) {
           {videos.map(article => (
             <Link
               key={article.id}
-              href={articlePath(locale, article)}
+              href={articlePath(locale, { ...(article), slug: (article)?.slug || "article" })}
               className="group block overflow-hidden rounded-lg border border-line bg-card"
             >
               <div className="relative aspect-video overflow-hidden bg-muted">
@@ -90,7 +90,7 @@ function VideoStrip({ articles }: { articles: ArticleDTO[] }) {
               </div>
               <div className="p-4">
                 <h3 className="font-display text-lg font-semibold leading-snug text-foreground group-hover:text-brand">
-                  {articleTitle(article, locale)}
+                  {articleTitle({ ...(article), titleEn: (article)?.titleEn || (article)?.title_en || "News", titlePs: (article)?.titlePs || (article)?.title_ps || (article)?.titleEn || (article)?.title_en || "خبر" }, locale)}
                 </h3>
               </div>
             </Link>
@@ -149,11 +149,15 @@ export default function Home() {
     );
   }
 
-  const lead = articles.find(article => article.featured) ?? articles[0]!;
-  const secondary = articles.filter(article => article.id !== lead.id).slice(0, 4);
-  const latest = articles.filter(article => article.id !== lead.id).slice(4, 10);
-  const mostRead = mostReadQuery.data && mostReadQuery.data.length > 0 ? mostReadQuery.data : articles.slice(0, 5);
-  const opinion = articles.filter(article => article.category === "opinion").slice(0, 4);
+  const safeArticles = (Array.isArray(articles) ? articles : []).filter(Boolean);
+  if (safeArticles.length === 0) return null;
+  const lead = safeArticles.find(article => article?.featured) ?? safeArticles[0];
+  if (!lead) return null;
+  const secondary = safeArticles.filter(article => article.id !== lead.id).slice(0, 4);
+  const latest = safeArticles.filter(article => article.id !== lead.id).slice(4, 10);
+  const rawMostRead = Array.isArray(mostReadQuery.data) && mostReadQuery.data.length > 0 ? mostReadQuery.data : safeArticles.slice(0, 5);
+  const mostRead = rawMostRead.filter(Boolean);
+  const opinion = (Array.isArray(articles) ? articles : []).filter(Boolean).filter(article => article && article.category === "opinion").slice(0, 4);
   const liveStream = settingsQuery.data?.liveStreamUrl;
 
   return (

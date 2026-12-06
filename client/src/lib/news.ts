@@ -13,10 +13,10 @@ export function pickTranslation(
   article: Pick<ArticleDTO, "translations">,
   locale: Locale
 ): { translation: ArticleTranslationDTO | null; isFallback: boolean } {
-  const exact = article.translations.find(item => item.locale === locale);
+  const exact = (Array.isArray(article?.translations) ? article.translations : []).find(item => item.locale === locale);
   if (exact) return { translation: exact, isFallback: false };
-  const english = article.translations.find(item => item.locale === "en");
-  return { translation: english ?? article.translations[0] ?? null, isFallback: true };
+  const english = (Array.isArray(article?.translations) ? article.translations : []).find(item => item.locale === "en");
+  return { translation: english ?? (Array.isArray(article?.translations) ? article.translations[0] : null) ?? null, isFallback: true };
 }
 
 export function articleTitle(article: ArticleDTO, locale: Locale): string {
@@ -49,11 +49,11 @@ export function subcategoriesFor(key: string) {
 
 /** The localized slug for a story, falling back to the canonical slug. */
 export function localizedSlugFor(article: ArticleDTO, locale: Locale): string {
-  return article.translations.find(item => item.locale === locale)?.slug || article.slug;
+  return (Array.isArray(article?.translations) ? article.translations : []).find(item => item.locale === locale)?.slug || article.slug;
 }
 
 export function articlePath(locale: Locale, article: Pick<ArticleDTO, "slug" | "translations">): string {
-  const slug = article.translations.find(item => item.locale === locale)?.slug || article.slug;
+  const slug = (Array.isArray(article?.translations) ? article.translations : []).find(item => item.locale === locale)?.slug || article.slug;
   return localePath(locale, `/article/${encodeURIComponent(slug)}`);
 }
 

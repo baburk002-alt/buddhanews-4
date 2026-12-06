@@ -157,7 +157,7 @@ function rowToArticleDTO(row: Record<string, unknown>, index = 0) {
     authorLocation: row.author_location ? String(row.author_location) : null,
     authorBio: row.author_bio ? String(row.author_bio) : null,
     featured: index === 0,
-    breaking: false,
+    breaking: Boolean(row.breaking),
     readMinutes,
     tags: [],
     publishedAt: row.created_at ? String(row.created_at) : new Date().toISOString(),
@@ -610,6 +610,7 @@ export default {
             category?: string;
             subcategory?: string;
             status?: string;
+            breaking?: boolean | number;
             author_name?: string;
             author_avatar?: string;
             author_location?: string;
@@ -638,6 +639,7 @@ export default {
             role === "reporter"
               ? "pending_approval"
               : requestedStatus;
+          const breaking = body.breaking ? 1 : 0;
           const authorName = (body.author_name || "Buddha Newsroom").trim();
           const authorAvatar = (body.author_avatar || "").trim() || null;
           const authorLocation = (body.author_location || "").trim() || null;
@@ -646,19 +648,20 @@ export default {
 
           const insertResult = await env.DB.prepare(
             `INSERT INTO articles (
-              slug, category, subcategory, status,
+              slug, category, subcategory, status, breaking,
               author_name, author_avatar, author_location, author_bio,
               cover_image,
               title_en, summary_en, content_en,
               title_ps, summary_ps, content_ps,
               title_fa, summary_fa, content_fa
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
             .bind(
               slug,
               category,
               subcategory,
               status,
+              breaking,
               authorName,
               authorAvatar,
               authorLocation,

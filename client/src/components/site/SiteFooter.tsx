@@ -103,14 +103,16 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+                      <li>
+              <Link
+                href="/admin"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-[#f6f1e8]/75 transition-colors hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                Login
+              </Link>
+            </li>
           </ul>
         </nav>
-
-        <div>
-          <h2 className="kicker mb-4 text-brand">{t("newsletterTitle")}</h2>
-          <p className="mb-4 text-sm leading-relaxed text-[#a7b0ba]">{t("newsletterText")}</p>
-          <NewsletterForm />
-        </div>
       </div>
 
       <div className="border-t border-[#2a333d]">

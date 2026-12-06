@@ -26,6 +26,7 @@ const Terms = lazy(() => import("./pages/Terms"));
 const EditorialPolicy = lazy(() => import("./pages/EditorialPolicy"));
 const Dashboard = lazy(() => import("./pages/admin/Dashboard"));
 const Articles = lazy(() => import("./pages/admin/Articles"));
+const BreakingNews = lazy(() => import("./pages/admin/BreakingNews"));
 const ArticleEditor = lazy(() => import("./pages/admin/ArticleEditor"));
 const Audit = lazy(() => import("./pages/admin/Audit"));
 const Media = lazy(() => import("./pages/admin/Media"));
@@ -35,6 +36,11 @@ const Settings = lazy(() => import("./pages/admin/Settings"));
 
 function Public({ children }: { children: React.ReactNode }) {
   return <PublicLayout>{children}</PublicLayout>;
+}
+
+function AdminLoginRedirect() {
+  const [, navigate] = useLocation();
+  return <AdminLogin onSuccess={() => navigate("/admin/articles", { replace: true })} />;
 }
 
 function Admin({ children }: { children: React.ReactNode }) {
@@ -77,11 +83,12 @@ function Router() {
       <Switch>
         <Route path="/" component={LocaleHomeRedirect} />
 
-        <Route path="/admin" component={AdminLogin} />
-        <Route path="/:locale/admin" component={AdminLogin} />
+        <Route path="/admin" component={AdminLoginRedirect} />
+        <Route path="/:locale/admin" component={AdminLoginRedirect} />
         <Route path="/admin/dashboard" component={() => <Admin><Dashboard /></Admin>} />
         <Route path="/admin/articles" component={() => <Admin><Articles /></Admin>} />
-        <Route path="/admin/articles/new" component={() => <Admin><Articles /></Admin>} />
+        <Route path="/admin/articles/new" component={() => <Admin><ArticleEditor /></Admin>} />
+        <Route path="/admin/breaking" component={() => <Admin><BreakingNews /></Admin>} />
         <Route path="/admin/articles/:id" component={() => <Admin><ArticleEditor /></Admin>} />
         <Route path="/admin/audit" component={() => <Admin><Audit /></Admin>} />
         <Route path="/admin/media" component={() => <Admin><Media /></Admin>} />
