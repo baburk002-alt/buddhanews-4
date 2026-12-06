@@ -77,12 +77,11 @@ export default function AdminLogin({ onSuccess }: AdminLoginProps) {
     }
     setSubmitting(true);
     try {
-      const res = await loginWithSecret(password.trim());
+      const res = await loginWithSecret(password.trim(), selectedRole);
       if (!res.ok) {
         setError(res.error || "Invalid secret.");
         return;
       }
-      if (!verifyRoleMatch()) return;
       onSuccess?.();
     } catch {
       setError("Network error while signing in.");
